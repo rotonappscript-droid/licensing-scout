@@ -1,10 +1,10 @@
 (function(){
 const GROUPS=[
- {id:'sec',name:'SECURED',cls:'',sub:[['secured','']],score:'Scor Secured',cols:['title','artist','label','isrc','release','pos','weeks','trend','share','est','score']},
- {id:'ear',name:'EARLY',cls:'early',sub:[['early_rel','RELEVANTE'],['early_watch','DE URMĂRIT']],score:'Scor Early',cols:['title','artist','label','isrc','release','pos','weeks','trend','share','est','near','pe','score']}];
-const COL={title:['Piesă',148],artist:['Artist',130],label:['Label',120],isrc:['ISRC',100],release:['Lansare',82],pos:['Poziție UPFR',56,1],weeks:['Săptămâni în Top 100',64,1],
- trend:['Trend',44],share:['Cotă de piață %',60,1],est:['Cotă estimată / săpt. %',70,1],near:['Apropiere de Top 100 %',72,1],pe:['Șansă de intrare %',64,1],score:['Scor',84,1]};
-let PREV=null,D=null,tab='all',done=new Set(),fail=new Map();const NO='nu|',SEP=' ‖ ';const S={sec:['score',-1],ear:['score',-1]};
+ {id:'sec',name:'SECURED',cls:'',sub:[['secured','']],score:'Scor Secured',cols:['chg','title','artist','label','isrc','release','pos','weeks','trend','share','est','score']},
+ {id:'ear',name:'EARLY',cls:'early',sub:[['early_rel','RELEVANTE'],['early_watch','DE URMĂRIT']],score:'Scor Early',cols:['chg','title','artist','label','isrc','release','pos','weeks','trend','share','est','near','pe','score']}];
+const COL={chg:['Față de',88],title:['Piesă',120],artist:['Artist',96],label:['Label',90],isrc:['ISRC',82],release:['Lansare',80],pos:['Poziție UPFR',46,1],weeks:['Săptămâni în Top 100',54,1],
+ trend:['Trend',44],share:['Cotă de piață %',56,1],est:['Cotă estimată / săpt. %',60,1],near:['Apropiere de Top 100 %',60,1],pe:['Șansă de intrare %',60,1],score:['Scor',70,1]};
+let PREVW='',PREV=null,RANK=new Map(),D=null,tab='all',done=new Set(),fail=new Map();const NO='nu|',SEP=' ‖ ';const S={sec:['score',-1],ear:['score',-1]};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const clean=t=>String(t).replace(/\s*\((official|ft|feat)[^)]*\)/gi,'').trim();
@@ -20,16 +20,24 @@ function val(s,k){
  if(k==='trend')return {'urcă':2,'stabilă':1,'coboară':0}[s.trend];
  if(k==='est')return s.value8; if(k==='weeks')return s.weeks||0;
  if(k==='share')return s.pos!=null?s.share:null; return s[k]??null;}
+/* Față de săptămâna anterioară: NOU, schimbare de categorie, sau urcare/coborâre în aceeași categorie (după Scor) */
+const CN={secured:'Secured',early_rel:'Early',early_watch:'Urmărit'},CL={early_watch:0,early_rel:1,secured:2};
+function ranks(L,sc){const r=new Map();Object.keys(CN).forEach(c=>L.filter(x=>x.cat===c).sort((a,b)=>sc(b)-sc(a)).forEach((x,i)=>r.set(id(x),{cat:c,rank:i+1})));return r;}
+function mark(s){if(!PREV)return'';const p=PREV.get(id(s));if(!p)return'<span class="nou">NOU</span>';
+ if(p.cat!==s.cat){const up=CL[s.cat]>CL[p.cat];return `<span class="mv ${up?'up':'dn'}" title="Săptămâna trecută: ${CN[p.cat]} #${p.rank}">${up?'↑':'↓'} din ${CN[p.cat]}</span>`;}
+ const c=RANK.get(id(s)),d=c?p.rank-c.rank:0;if(!d)return'';
+ return `<span class="rk ${d>0?'up':'dn'}" title="Săptămâna trecută: #${p.rank}">${d>0?'▲':'▼'}${Math.abs(d)}</span>`;}
 function cell(s,k){const v=val(s,k);
- switch(k){case'title':return `<td class="t" title="${esc(s.title)}">${PREV&&!PREV.has(id(s))?'<span class="nou">NOU</span>':''}${esc(clean(s.title))}</td>`;
+ switch(k){case'title':return `<td class="t" title="${esc(s.title)}">${esc(clean(s.title))}</td>`;
+  case'chg':return `<td class="chg">${mark(s)}</td>`;
   case'artist':return `<td title="${esc(s.artist)}">${esc(s.artist)}</td>`;
   case'label':return `<td title="${esc(s.label||s.label_other)}">${esc(s.label||s.label_other||'–')}</td>`;
-  case'isrc':return `<td class="mono">${esc(s.isrc||'–')}</td>`;
+  case'isrc':return `<td class="mono" title="${esc(s.isrc||'')}">${esc(s.isrc||'–')}</td>`;
   case'release':return `<td>${s.release?s.release.split('-').reverse().join('.'):dim(yr(s.isrc)||'–')}</td>`;
   case'trend':return `<td>${TR[s.trend]||'–'}</td>`;
   case'share':case'est':return `<td class="n">${num(v,2)}</td>`;
   case'near':case'pe':return `<td class="n">${num(v,0)}</td>`;
-  case'score':return `<td class="n"><span class="bar" style="width:${Math.max(2,Math.round(40*v/100))}px"></span>${v}</td>`;
+  case'score':return `<td class="n"><span class="bar" style="width:${Math.max(2,Math.round(30*v/100))}px"></span>${v}</td>`;
   default:return `<td class="n">${v??dim('–')}</td>`;}}
 function table(g){const [sk,sd]=S[g.id];
  const cmp=(a,b)=>{const x=val(a,sk),y=val(b,sk);if(x==null&&y==null)return 0;if(x==null)return 1;if(y==null)return -1;return(typeof x==='string'?x.localeCompare(y):x-y)*sd;};
@@ -43,8 +51,8 @@ function table(g){const [sk,sd]=S[g.id];
    return `<tr class="${f?'fail':d?'done':''}"><td class="n dim">${i+1}</td>${g.cols.map(c=>cell(s,c)).join('')}<td class="act">${ctl}</td></tr>`
      +(f?`<tr class="fail why"><td></td><td colspan="${n-1}"><span>Motiv</span>${esc(f.reason)}</td></tr>`:'');}).join('');});
  if(tab==='done'&&!total)return '';
- const head=`<tr><th class="n">#</th>${g.cols.map(k=>{const c=COL[k],lbl=k==='score'?g.score:c[0];return `<th class="${c[2]?'n':''}${k==='score'?' sc':''}" data-g="${g.id}" data-k="${k}">${lbl}${k===sk?(sd<0?' ↓':' ↑'):''}</th>`;}).join('')}<th></th></tr>`;
- const cg=`<colgroup><col style="width:32px">${g.cols.map(k=>`<col style="width:${COL[k][1]}px">`).join('')}<col style="width:184px"></colgroup>`;
+ const head=`<tr><th class="n">#</th>${g.cols.map(k=>{const c=COL[k],lbl=k==='score'?g.score:c[0];if(k==='chg')return `<th>${PREVW?'Față de '+PREVW:''}</th>`;return `<th class="${c[2]?'n':''}${k==='score'?' sc':''}" data-g="${g.id}" data-k="${k}">${lbl}${k===sk?(sd<0?' ↓':' ↑'):''}</th>`;}).join('')}<th></th></tr>`;
+ const cg=`<colgroup><col style="width:32px">${g.cols.map(k=>`<col style="width:${COL[k][1]}px">`).join('')}<col style="width:104px"></colgroup>`;
  return `<div class="grp ${g.cls}"><h2>${g.name}<span>${total}</span></h2><div class="tw"><table>${cg}<thead>${head}</thead><tbody>${body}</tbody></table></div></div>`;}
 function render(){
  if(!D){$('#groups').innerHTML='<p class="dim" style="padding:24px 0">0</p>';return;}
@@ -77,7 +85,8 @@ function busyOn(auto){$('#busyT').textContent=auto?'Auto-fetch în curs. Așteap
 function busyOff(){$('#busy').hidden=true;$('#groups').classList.remove('stale');}
 const label=()=>status(D?`UPFR W${D.week} ${D.year}`:'');
 async function load(){
- const [cur,prev]=await Promise.all([DB.latest(),DB.previous()]);D=cur;PREV=prev?new Set(prev.songs.map(id)):null;if(D)D.songs.forEach(x=>x.score=SCORE.score(x,D));
+ const [cur,prev]=await Promise.all([DB.latest(),DB.previous()]);D=cur;if(D)D.songs.forEach(x=>x.score=SCORE.score(x,D));
+ PREV=prev&&D&&!(prev.week===D.week&&prev.year===D.year)?ranks(prev.songs,x=>SCORE.score(x,prev)):null;PREVW=PREV?`W${prev.week}`:'';RANK=D?ranks(D.songs,x=>x.score):new Map();
  const ids=await DB.preluate();done=new Set(ids.filter(x=>!x.startsWith(NO)));fail=new Map();
  ids.filter(x=>x.startsWith(NO)).forEach(raw=>{const r=raw.slice(NO.length),p=r.indexOf(SEP);fail.set(p<0?r:r.slice(0,p),{reason:p<0?'':r.slice(p+SEP.length),raw});});
  label();render();}
