@@ -4,7 +4,7 @@ const GROUPS=[
  {id:'ear',name:'EARLY',cls:'early',sub:[['early_rel','RELEVANTE'],['early_watch','DE URMĂRIT']],score:'Scor Early',cols:['title','artist','label','isrc','release','pos','weeks','trend','share','est','near','pe','score']}];
 const COL={title:['Piesă',148],artist:['Artist',130],label:['Label',120],isrc:['ISRC',100],release:['Lansare',82],pos:['Poziție UPFR',56,1],weeks:['Săptămâni în Top 100',64,1],
  trend:['Trend',44],share:['Cotă de piață %',60,1],est:['Cotă estimată / săpt. %',70,1],near:['Apropiere de Top 100 %',72,1],pe:['Șansă de intrare %',64,1],score:['Scor',84,1]};
-let D=null,tab='all',done=new Set(),fail=new Map();const NO='nu|',SEP=' ‖ ';const S={sec:['score',-1],ear:['score',-1]};
+let PREV=null,D=null,tab='all',done=new Set(),fail=new Map();const NO='nu|',SEP=' ‖ ';const S={sec:['score',-1],ear:['score',-1]};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const clean=t=>String(t).replace(/\s*\((official|ft|feat)[^)]*\)/gi,'').trim();
@@ -21,7 +21,7 @@ function val(s,k){
  if(k==='est')return s.value8; if(k==='weeks')return s.weeks||0;
  if(k==='share')return s.pos!=null?s.share:null; return s[k]??null;}
 function cell(s,k){const v=val(s,k);
- switch(k){case'title':return `<td class="t" title="${esc(s.title)}">${esc(clean(s.title))}</td>`;
+ switch(k){case'title':return `<td class="t" title="${esc(s.title)}">${PREV&&!PREV.has(id(s))?'<span class="nou">NOU</span>':''}${esc(clean(s.title))}</td>`;
   case'artist':return `<td title="${esc(s.artist)}">${esc(s.artist)}</td>`;
   case'label':return `<td title="${esc(s.label||s.label_other)}">${esc(s.label||s.label_other||'–')}</td>`;
   case'isrc':return `<td class="mono">${esc(s.isrc||'–')}</td>`;
@@ -77,7 +77,7 @@ function busyOn(auto){$('#busyT').textContent=auto?'Auto-fetch în curs. Așteap
 function busyOff(){$('#busy').hidden=true;$('#groups').classList.remove('stale');}
 const label=()=>status(D?`UPFR W${D.week} ${D.year}`:'');
 async function load(){
- D=await DB.latest();if(D)D.songs.forEach(x=>x.score=SCORE.score(x,D));
+ const [cur,prev]=await Promise.all([DB.latest(),DB.previous()]);D=cur;PREV=prev?new Set(prev.songs.map(id)):null;if(D)D.songs.forEach(x=>x.score=SCORE.score(x,D));
  const ids=await DB.preluate();done=new Set(ids.filter(x=>!x.startsWith(NO)));fail=new Map();
  ids.filter(x=>x.startsWith(NO)).forEach(raw=>{const r=raw.slice(NO.length),p=r.indexOf(SEP);fail.set(p<0?r:r.slice(0,p),{reason:p<0?'':r.slice(p+SEP.length),raw});});
  label();render();}

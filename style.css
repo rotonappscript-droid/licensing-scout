@@ -76,3 +76,6 @@ td.act{text-align:right;white-space:nowrap}
 .cn{font:inherit;font-size:12px;padding:5px 14px;border:1px solid var(--ink);background:#fff;border-radius:3px;cursor:pointer}
 .lk{font:inherit;font-size:12px;border:0;background:none;color:var(--mut);text-decoration:underline;cursor:pointer;padding:0}
 .lk[hidden]{display:none}
+
+.nou{display:inline-block;font-size:9.5px;font-weight:600;letter-spacing:.08em;line-height:1;padding:3px 5px 2px;margin-right:7px;border-radius:2px;background:#F6B501;color:#111;vertical-align:1px}
+tr.fail .nou{background:#CFCFCF;color:#5F5F5F}
