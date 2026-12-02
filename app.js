@@ -4,7 +4,7 @@ const GROUPS=[
  {id:'ear',name:'EARLY',cls:'early',sub:[['early_rel','RELEVANTE'],['early_watch','DE URMĂRIT']],score:'Scor Early',cols:['chg','title','artist','label','isrc','release','pos','weeks','trend','share','est','near','pe','score']}];
 const COL={chg:['Față de',88],title:['Piesă',120],artist:['Artist',96],label:['Label',90],isrc:['ISRC',82],release:['Lansare',80],pos:['Poziție UPFR',46,1],weeks:['Săptămâni în Top 100',54,1],
  trend:['Trend',44],share:['Cotă de piață %',56,1],est:['Cotă estimată / săpt. %',60,1],near:['Apropiere de Top 100 %',60,1],pe:['Șansă de intrare %',60,1],score:['Scor',70,1]};
-let PREVW='',PREV=null,RANK=new Map(),D=null,tab='all',done=new Set(),fail=new Map();const NO='nu|',SEP=' ‖ ';const S={sec:['score',-1],ear:['score',-1]};
+let PREVW='',PREV=null,RANK=new Map(),D=null,tab='all',done=new Map(),fail=new Map();const NO='nu|',SEP=' ‖ ';const S={sec:['score',-1],ear:['score',-1]};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const clean=t=>String(t).replace(/\s*\((official|ft|feat)[^)]*\)/gi,'').trim();
@@ -12,7 +12,12 @@ const yr=i=>i&&i.length>6?'20'+i.slice(5,7):'';
 const dim=t=>`<span class="dim">${t}</span>`;
 const num=(x,d)=>x==null?dim('–'):Number(x).toLocaleString('ro-RO',{minimumFractionDigits:d,maximumFractionDigits:d});
 const TR={'urcă':'↑','coboară':'↓','stabilă':'→'};
-const id=s=>s.id||(s.title+'|'+s.artist);
+/* Identitatea unei piese = titlu + primul artist normalizate (fără paranteze, feat, majuscule), ca în calcul.
+   Așa o piesă rămâne aceeași chiar dacă UPFR îi scrie titlul altfel de la o săptămână la alta. */
+const rid=s=>s.id||(s.title+'|'+s.artist);
+const id=s=>ENGINE.key(s.title,s.artist);
+const idOfRaw=raw=>{const i=raw.lastIndexOf('|');return i<0?raw:ENGINE.key(raw.slice(0,i),raw.slice(i+1));};
+const songOf=k=>D.songs.find(x=>id(x)===k);
 function val(s,k){
  if(k==='near')return s.pos==null?s.impact_ratio:null;
  if(k==='pe')return s.pos==null?(s.p_enter??s.p_used):null;
@@ -59,14 +64,14 @@ function render(){
  let h=GROUPS.map(table).join('');if(tab==='done'&&!h)h='<p class="dim" style="padding:24px 0">0</p>';
  $('#groups').innerHTML=h;$('#nd').textContent=D.songs.filter(s=>done.has(id(s))||fail.has(id(s))).length;
  document.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>{const k=b.dataset.id,act=b.dataset.act;
-  if(act==='take'){const was=done.has(k);was?done.delete(k):done.add(k);render();
-    save(()=>was?DB.del('preluate','song_id',k):DB.upsert('preluate',[{song_id:k}],'song_id'),()=>{was?done.add(k):done.delete(k);});}
+  if(act==='take'){const old=done.get(k);if(old){done.delete(k);render();save(()=>DB.del('preluate','song_id',old),()=>{done.set(k,old);});}
+    else{const raw=rid(songOf(k));done.set(k,raw);render();save(()=>DB.upsert('preluate',[{song_id:raw}],'song_id'),()=>{done.delete(k);});}}
   else openMod(k);});
  document.querySelectorAll('th[data-k]').forEach(t=>t.onclick=()=>{const g=t.dataset.g,k=t.dataset.k;const s=S[g];if(s[0]===k)s[1]=-s[1];else{s[0]=k;s[1]=['title','artist','label','isrc','pos'].includes(k)?1:-1;}render();});}
 const save=async(fn,undo)=>{try{await fn();}catch(e){undo();render();status('Eroare la salvare');setTimeout(label,4000);}};
 /* Nu a funcționat: motiv obligatoriu */
 let modK=null;
-function openMod(k){modK=k;const s=D.songs.find(x=>id(x)===k),f=fail.get(k);
+function openMod(k){modK=k;const s=songOf(k),f=fail.get(k);
  $('#modSong').textContent=s?`${clean(s.title)} · ${s.artist}`:k;$('#modTxt').value=f?f.reason:'';$('#modErr').textContent='';
  $('#modDel').hidden=!f;$('#mod').hidden=false;setTimeout(()=>$('#modTxt').focus(),0);}
 const closeMod=()=>{$('#mod').hidden=true;modK=null;};
@@ -76,7 +81,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#mod').hidden)c
 $('#modTxt').oninput=()=>{$('#modErr').textContent='';};
 $('#modOk').onclick=()=>{const k=modK,r=$('#modTxt').value.replace(/\s+/g,' ').trim();
  if(!r){$('#modErr').textContent='Scrie motivul.';$('#modTxt').focus();return;}
- const old=fail.get(k),raw=NO+k+SEP+r;fail.set(k,{reason:r,raw});closeMod();render();
+ const old=fail.get(k),raw=NO+rid(songOf(k))+SEP+r;fail.set(k,{reason:r,raw});closeMod();render();
  save(async()=>{if(old&&old.raw!==raw)await DB.del('preluate','song_id',old.raw);await DB.upsert('preluate',[{song_id:raw}],'song_id');},()=>{old?fail.set(k,old):fail.delete(k);});};
 $('#modDel').onclick=()=>{const k=modK,old=fail.get(k);fail.delete(k);closeMod();render();
  save(()=>DB.del('preluate','song_id',old.raw),()=>{fail.set(k,old);});};
@@ -87,8 +92,8 @@ const label=()=>status(D?`UPFR W${D.week} ${D.year}`:'');
 async function load(){
  const [cur,prev]=await Promise.all([DB.latest(),DB.previous()]);D=cur;if(D)D.songs.forEach(x=>x.score=SCORE.score(x,D));
  PREV=prev&&D&&!(prev.week===D.week&&prev.year===D.year)?ranks(prev.songs,x=>SCORE.score(x,prev)):null;PREVW=PREV?`W${prev.week}`:'';RANK=D?ranks(D.songs,x=>x.score):new Map();
- const ids=await DB.preluate();done=new Set(ids.filter(x=>!x.startsWith(NO)));fail=new Map();
- ids.filter(x=>x.startsWith(NO)).forEach(raw=>{const r=raw.slice(NO.length),p=r.indexOf(SEP);fail.set(p<0?r:r.slice(0,p),{reason:p<0?'':r.slice(p+SEP.length),raw});});
+ const ids=await DB.preluate();done=new Map(ids.filter(x=>!x.startsWith(NO)).map(x=>[idOfRaw(x),x]));fail=new Map();
+ ids.filter(x=>x.startsWith(NO)).forEach(raw=>{const r=raw.slice(NO.length),p=r.indexOf(SEP);fail.set(idOfRaw(p<0?r:r.slice(0,p)),{reason:p<0?'':r.slice(p+SEP.length),raw});});
  label();render();}
 document.querySelectorAll('button.tb').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tb').forEach(x=>x.classList.remove('on'));b.classList.add('on');tab=b.dataset.t;render();});
 /* Auto-fetch: ziua și ora se aleg din pagină; rulează dacă pagina e deschisă atunci sau la prima deschidere de după. */
