@@ -1,0 +1,42 @@
+# Ține proiectul Supabase activ: planul gratuit se pune pe pauză după 7 zile fără activitate.
+# Rulează la 2 zile, citește un rând din baza de date. Nu folosește nicio parolă: cheia publishable e deja publică în config.js.
+name: Supabase keepalive
+
+on:
+  schedule:
+    - cron: '17 6 */2 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Supabase
+        run: |
+          URL="https://lfrqoylabtcuimqhjbuj.supabase.co/rest/v1/snapshots?select=year&limit=1"
+          KEY="sb_publishable_TZWMdn7HOOmpsKDA2K6KkQ_fXeJJmkV"
+          for i in 1 2 3; do
+            CODE=$(curl -s -o /dev/null -w "%{http_code}" -H "apikey: $KEY" "$URL")
+            echo "Supabase a răspuns $CODE"
+            [ "$CODE" = "200" ] && exit 0
+            sleep 20
+          done
+          echo "Supabase nu răspunde. Probabil e pe pauză: intră pe supabase.com și apasă Restore project."
+          exit 1
+
+      # GitHub oprește programările în repo-urile fără nicio modificare 60 de zile; o mică notă lunară le ține pornite.
+      - uses: actions/checkout@v4
+        if: ${{ github.event_name == 'schedule' }}
+      - name: Notă lunară
+        if: ${{ github.event_name == 'schedule' }}
+        run: |
+          if [ "$(date -u +%d)" = "01" ]; then
+            date -u +"%Y-%m-%d" > .github/keepalive
+            git config user.name "keepalive"
+            git config user.email "keepalive@users.noreply.github.com"
+            git add .github/keepalive
+            git commit -m "keepalive $(date -u +%Y-%m)" && git push || true
+          fi
