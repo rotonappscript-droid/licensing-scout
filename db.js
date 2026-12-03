@@ -12,7 +12,7 @@ window.DB={
   del:async(t,col,val)=>ok(await fetch(U(`${t}?${col}=eq.${q(val)}`),{method:'DELETE',headers:H()})),
   previous:async()=>{const r=await DB.get('snapshots?select=year,week,data&order=year.desc,week.desc&limit=1&offset=1');return r[0]?r[0].data:null;},
   latest:async()=>{const r=await DB.get('snapshots?select=year,week,data&order=year.desc,week.desc&limit=1');return r[0]?r[0].data:null;},
-  preluate:async()=>(await DB.get('preluate?select=song_id')).map(r=>r.song_id),
+  preluate:async()=>DB.get('preluate?select=song_id,taken_at'),
   q
 };
 })();
